@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Directorio Distribuido de Clase | Web Services</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased">
+  <!-- Barra superior institucional -->
+  <header class="bg-[#0A57A7] text-white border-b border-slate-300">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold tracking-wide uppercase">Sistema Distribuido de Registro en Aula</h1>
+        <p class="text-xs text-blue-100">Arquitectura REST + Docker + MongoDB Atlas (BD: estudiantes)</p>
+      </div>
+      <div class="bg-white text-slate-900 px-4 py-2 border border-slate-300 text-xs">
+        <span class="font-semibold text-[#0A57A7] uppercase block">ID Contenedor Activo:</span>
+        <span id="container-id" class="font-mono font-bold">Cargando...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Panel izquierdo: Formulario de registro -->
+    <section class="bg-white border border-slate-300 p-6 h-fit">
+      <h2 class="text-sm font-bold uppercase tracking-wider text-[#0A57A7] border-b border-slate-200 pb-2 mb-4">
+        Registrar Estudiante
+      </h2>
+
+      <form id="form-estudiante" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-700 mb-1">Nombre Completo</label>
+          <input type="text" id="nombre" required placeholder="Ej. Laura Camila Rojas"
+            class="w-full border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-[#0A57A7]" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-700 mb-1">Correo Institucional</label>
+          <input type="email" id="correo" required placeholder="Ej. lrojas@correo.edu.co"
+            class="w-full border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-[#0A57A7]" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-700 mb-1">Numero de Cedula</label>
+          <input type="text" id="cedula" required placeholder="Ej. 1098765432"
+            class="w-full border border-slate-300 px-3 py-2 text-sm font-mono focus:outline-none focus:border-[#0A57A7]" />
+        </div>
+
+        <button type="submit"
+          class="w-full bg-[#0A57A7] hover:bg-blue-800 text-white font-semibold text-xs uppercase tracking-wider py-3 transition">
+          Enviar Registro (POST)
+        </button>
+      </form>
+
+      <div id="mensaje-feedback" class="hidden mt-4 p-3 text-xs border"></div>
+    </section>
+
+    <!-- Panel derecho: Directorio en vivo -->
+    <section class="lg:col-span-2 bg-white border border-slate-300 p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-3 mb-4">
+        <div>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-[#0A57A7]">
+            Estudiantes Conectados (<span id="contador">0</span>)
+          </h2>
+          <p class="text-xs text-slate-500">Sincronizacion automatica cada 4 segundos con MongoDB Atlas</p>
+        </div>
+
+        <input type="text" id="buscador" placeholder="Filtrar por nombre o cedula..."
+          class="border border-slate-300 px-3 py-1.5 text-xs w-full sm:w-64 focus:outline-none focus:border-[#0A57A7]" />
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-100 border-y border-slate-300 text-slate-700 uppercase">
+              <th class="py-2.5 px-3 font-semibold">Nombre</th>
+              <th class="py-2.5 px-3 font-semibold">Correo</th>
+              <th class="py-2.5 px-3 font-semibold">Cedula</th>
+              <th class="py-2.5 px-3 font-semibold">Contenedor Origen</th>
+              <th class="py-2.5 px-3 font-semibold text-right">Accion</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-cuerpo" class="divide-y divide-slate-200">
+            <tr>
+              <td colspan="5" class="py-6 text-center text-slate-500">Cargando registros desde Atlas...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let registrosCache = [];
+
+    function mostrarMensaje(texto, esError = false) {
+      const box = document.getElementById('mensaje-feedback');
+      box.textContent = texto;
+      box.className = esError
+        ? 'mt-4 p-3 text-xs border border-red-400 bg-red-50 text-red-800 block'
+        : 'mt-4 p-3 text-xs border border-emerald-400 bg-emerald-50 text-emerald-800 block';
+      setTimeout(() => box.classList.add('hidden'), 5000);
+    }
+
+    async function cargarEstadoContenedor() {
+      try {
+        const res = await fetch('/api/estado');
+        const data = await res.json();
+        document.getElementById('container-id').textContent = data.contenedorId;
+      } catch {
+        document.getElementById('container-id').textContent = 'DESCONECTADO';
+      }
+    }
+
+    function renderizarTabla(datos) {
+      const tbody = document.getElementById('tabla-cuerpo');
+      document.getElementById('contador').textContent = datos.length;
+
+      if (datos.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-500">No hay estudiantes registrados aun.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = datos.map(est => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 font-medium text-slate-900">${est.nombre}</td>
+          <td class="py-2.5 px-3 text-slate-600">${est.correo}</td>
+          <td class="py-2.5 px-3 font-mono text-slate-800">${est.cedula}</td>
+          <td class="py-2.5 px-3 font-mono text-[11px] text-[#0A57A7]">${est.contenedorOrigen || 'N/A'}</td>
+          <td class="py-2.5 px-3 text-right">
+            <button onclick="eliminarEstudiante('${est.cedula}')"
+              class="border border-red-300 text-red-700 hover:bg-red-600 hover:text-white px-2 py-1 text-[11px] uppercase font-semibold transition">
+              Eliminar
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function cargarEstudiantes() {
+      try {
+        const res = await fetch('/api/estudiantes');
+        registrosCache = await res.json();
+        aplicarFiltro();
+      } catch (e) {
+        console.error('Error cargando estudiantes:', e);
+      }
+    }
+
+    function aplicarFiltro() {
+      const termino = document.getElementById('buscador').value.toLowerCase();
+      const filtrados = registrosCache.filter(e =>
+        e.nombre.toLowerCase().includes(termino) ||
+        e.cedula.toLowerCase().includes(termino)
+      );
+      renderizarTabla(filtrados);
+    }
+
+    document.getElementById('buscador').addEventListener('input', aplicarFiltro);
+
+    document.getElementById('form-estudiante').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        nombre: document.getElementById('nombre').value,
+        correo: document.getElementById('correo').value,
+        cedula: document.getElementById('cedula').value
+      };
+
+      const res = await fetch('/api/estudiantes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        mostrarMensaje(`HTTP ${res.status}: ${data.error}`, true);
+        return;
+      }
+
+      mostrarMensaje(`HTTP 201: Estudiante registrado por contenedor ${data.contenedorOrigen}`);
+      e.target.reset();
+      cargarEstudiantes();
+    });
+
+    async function eliminarEstudiante(cedula) {
+      const res = await fetch(`/api/estudiantes/${encodeURIComponent(cedula)}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (res.ok) {
+        mostrarMensaje(`HTTP 200: ${data.mensaje}`);
+        cargarEstudiantes();
+      } else {
+        mostrarMensaje(`HTTP ${res.status}: ${data.error}`, true);
+      }
+    }
+
+    cargarEstadoContenedor();
+    cargarEstudiantes();
+    setInterval(cargarEstudiantes, 4000);
+  </script>
+</body>
+</html>

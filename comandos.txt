@@ -1,0 +1,19 @@
+1) docker build -t web-estudiantes:1.0 .
+
+2) 
+
+docker run -d \
+  --name app-clase \
+  -p 3000:3000 \
+  -e MONGODB_URI="mongodb+srv://user:2jdf7ePo9zPzjXEb@cluster.xb6u23d.mongodb.net/" \
+  web-estudiantes:1.0
+
+3)
+
+docker logs app-clase
+
+4)
+
+docker rm -f app-clase
+docker run -d --name replica-1 -p 3000:3000 -e MONGODB_URI="URI" web-estudiantes:1.0
+docker run -d --name replica-2 -p 3001:3000 -e MONGODB_URI="URI" web-estudiantes:1.0
